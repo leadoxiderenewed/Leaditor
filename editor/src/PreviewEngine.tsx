@@ -25,7 +25,18 @@ const Scene3D = () => {
 };
 
 export const PreviewEngine: React.FC = () => {
-  const { is3DMode, toggle3DMode } = useEditorStore();
+  const { is3DMode, toggle3DMode, currentTime, activeProjectId, projects, isPlaying } = useEditorStore();
+
+  const activeProject = projects.find(p => p.id === activeProjectId);
+  const clips = activeProject?.clips || [];
+  const mediaAssets = activeProject?.media || [];
+
+  // Get active video clips based on current playhead
+  const activeVideoClips = clips.filter(clip =>
+    clip.trackId.startsWith('V') &&
+    currentTime >= clip.startTime &&
+    currentTime < (clip.startTime + clip.duration)
+  );
 
   // The spatial hotkey transition: Q + W + E + R + Shift
   useEffect(() => {
@@ -87,11 +98,43 @@ export const PreviewEngine: React.FC = () => {
         /* Standard 2D Viewport */
         <div className="w-full h-full flex items-center justify-center relative">
           <div className="w-3/4 h-3/4 bg-graphite-800 border border-graphite-700 shadow-2xl flex items-center justify-center relative overflow-hidden">
-             <div className="absolute inset-0 bg-gradient-to-tr from-purple-900/20 to-blue-900/20" />
-             <div className="text-center relative z-10">
-                <div className="text-4xl text-gray-600 mb-2 font-light">2K Render Preview</div>
-                <div className="text-sm text-gray-500">1440p / 60fps</div>
-             </div>
+             <div className="absolute inset-0 bg-black" />
+             {activeVideoClips.length === 0 ? (
+               <div className="text-center relative z-10">
+                  <div className="text-4xl text-gray-600 mb-2 font-light">2K Render Preview</div>
+                  <div className="text-sm text-gray-500">Import media and drop on timeline</div>
+               </div>
+             ) : (
+               activeVideoClips.map(clip => {
+                 const media = mediaAssets.find(m => m.id === clip.mediaId);
+                 if (!media || media.type !== 'video') return null;
+
+                 // We calculate the time we should seek the video to
+                 const videoTime = (currentTime - clip.startTime) + clip.startOffset;
+
+                 return (
+                   <video
+                     key={clip.id}
+                     src={media.url}
+                     className="absolute inset-0 w-full h-full object-contain pointer-events-none"
+                     style={{ opacity: clip.opacity / 100 }}
+                     // A real engine would sync this perfectly via requestAnimationFrame.
+                     // For the browser prototype, setting currentTime directly works for scrubbing.
+                     ref={(el) => {
+                       if (el) {
+                         // Only seek if we are scrubbing or drifted too far
+                         if (!isPlaying || Math.abs(el.currentTime - videoTime) > 0.1) {
+                           el.currentTime = videoTime;
+                         }
+                         if (isPlaying && el.paused) el.play().catch(e=>console.log(e));
+                         if (!isPlaying && !el.paused) el.pause();
+                       }
+                     }}
+                     muted // Mute here, handle audio separately in a real engine
+                   />
+                 );
+               })
+             )}
           </div>
         </div>
       )}

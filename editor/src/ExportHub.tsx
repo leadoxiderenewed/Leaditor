@@ -3,7 +3,23 @@ import { Download, Monitor, Rocket } from 'lucide-react';
 import { useEditorStore } from './store';
 
 export const ExportHub: React.FC = () => {
-  const { toggleExportHub } = useEditorStore();
+  const { toggleExportHub, setIsPlaying, setCurrentTime } = useEditorStore();
+
+  const handleExport = () => {
+    // Basic prototype export simulation
+    // A real engine would render the `<video>` elements to a hidden `<canvas>`
+    // frame by frame and record it using MediaRecorder.
+    // Here we will simulate the start of the render process.
+    setCurrentTime(0);
+    setIsPlaying(true);
+
+    // Simulate recording end after 5 seconds
+    setTimeout(() => {
+       setIsPlaying(false);
+       toggleExportHub();
+       alert("Export simulation complete. The video would have been downloaded here in a fully implemented MediaRecorder pipeline.");
+    }, 5000);
+  };
 
   return (
     <div className="absolute inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -49,7 +65,10 @@ export const ExportHub: React.FC = () => {
         </div>
 
         <div className="p-6 bg-graphite-800 border-t border-graphite-700 flex justify-end">
-          <button className="bg-accent hover:bg-accent-hover text-white font-bold py-3 px-8 rounded flex items-center transition-colors">
+          <button
+             onClick={handleExport}
+             className="bg-accent hover:bg-accent-hover text-white font-bold py-3 px-8 rounded flex items-center transition-colors"
+          >
             <Download className="w-5 h-5 mr-2" /> Render Masterpiece
           </button>
         </div>

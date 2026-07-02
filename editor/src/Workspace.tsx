@@ -7,7 +7,37 @@ import { PropertiesPanel } from './PropertiesPanel';
 import { ExportHub } from './ExportHub';
 
 export const Workspace: React.FC = () => {
-  const { closeProject, windows, spawnWindow, updateWindow, closeWindow, toggleExportHub, isExportHubOpen } = useEditorStore();
+  const { closeProject, windows, spawnWindow, updateWindow, closeWindow, toggleExportHub, isExportHubOpen, currentTime, duration, isPlaying, setIsPlaying, setCurrentTime, activeProjectId, projects } = useEditorStore();
+
+  const activeProject = projects.find(p => p.id === activeProjectId);
+  const clips = activeProject?.clips || [];
+  const mediaAssets = activeProject?.media || [];
+
+  // Basic Timeline loop
+  useEffect(() => {
+    let animationFrameId: number;
+    let lastTime = performance.now();
+
+    const loop = (now: number) => {
+      if (isPlaying) {
+        const delta = (now - lastTime) / 1000;
+        const { currentTime: current, duration: currentDuration } = useEditorStore.getState();
+        const next = current + delta;
+        if (next >= currentDuration) {
+          setIsPlaying(false);
+          setCurrentTime(0);
+        } else {
+          setCurrentTime(next);
+        }
+      }
+      lastTime = now;
+      animationFrameId = requestAnimationFrame(loop);
+    };
+
+    animationFrameId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(animationFrameId);
+  }, [isPlaying, duration, setCurrentTime, setIsPlaying]);
+
 
   // Key listener for multi-window spawning
   useEffect(() => {
@@ -98,55 +128,90 @@ export const Workspace: React.FC = () => {
       <div className="h-64 bg-graphite-800 border-t border-graphite-700 flex flex-col">
         {/* Toolbar */}
         <div className="h-8 bg-graphite-900 border-b border-graphite-700 flex items-center px-4 space-x-2 text-xs">
+          <button
+             onClick={() => setIsPlaying(!isPlaying)}
+             className={`px-4 py-1 rounded font-bold ${isPlaying ? 'bg-accent text-white' : 'bg-graphite-700 text-gray-300 hover:bg-graphite-600'}`}
+          >
+            {isPlaying ? 'PAUSE' : 'PLAY'}
+          </button>
+          <div className="w-px h-4 bg-graphite-600 mx-2" />
           <button className="bg-graphite-700 hover:bg-accent px-3 py-1 rounded">Slice Tool (C)</button>
           <button className="bg-graphite-700 hover:bg-accent px-3 py-1 rounded">Select (V)</button>
           <div className="flex-1"></div>
-          <div className="text-gray-400">00:00:12:05</div>
+          <div className="text-accent font-mono bg-black px-3 py-1 rounded border border-graphite-700">
+            {Math.floor(currentTime / 60).toString().padStart(2, '0')}:
+            {Math.floor(currentTime % 60).toString().padStart(2, '0')}:
+            {Math.floor((currentTime % 1) * 60).toString().padStart(2, '0')}
+          </div>
         </div>
 
         {/* Tracks */}
-        <div className="flex-1 overflow-auto relative p-2 space-y-1">
-          {/* Playhead */}
-          <div className="absolute top-0 bottom-0 left-32 w-px bg-accent z-20">
-            <div className="absolute -top-1 -translate-x-1/2 w-3 h-3 rotate-45 bg-accent" />
+        <div className="flex-1 overflow-x-auto overflow-y-hidden relative flex">
+          {/* Track Headers */}
+          <div className="w-24 flex-shrink-0 bg-graphite-900 border-r border-graphite-700 z-30 sticky left-0 space-y-1 py-1">
+            <div className="h-16 flex items-center justify-center text-xs text-gray-400 font-bold border-b border-graphite-800">V2</div>
+            <div className="h-16 flex items-center justify-center text-xs text-gray-400 font-bold border-b border-graphite-800">V1</div>
+            <div className="h-16 flex items-center justify-center text-xs text-gray-400 font-bold border-b border-graphite-800">A1</div>
           </div>
 
-          {/* Track 1 (Video) */}
-          <div className="flex h-16 bg-graphite-900 rounded border border-graphite-700">
-             <div className="w-24 border-r border-graphite-700 p-2 flex flex-col justify-center text-xs text-gray-400">
-               V2
-             </div>
-             <div className="flex-1 relative p-1">
-               <div className="absolute left-10 w-48 h-12 bg-blue-600/30 border border-blue-500 rounded flex items-center px-2 text-xs">
-                  Gameplay.mp4
-               </div>
-             </div>
-          </div>
+          {/* Timeline Grid (100px per second for prototype) */}
+          <div
+             className="relative bg-graphite-800 flex-1 py-1 space-y-1"
+             style={{ width: `${duration * 100}px` }}
+             onMouseDown={(e) => {
+               const rect = e.currentTarget.getBoundingClientRect();
+               const x = e.clientX - rect.left;
+               setCurrentTime(Math.max(0, x / 100));
+             }}
+          >
+            {/* Playhead */}
+            <div
+              className="absolute top-0 bottom-0 w-px bg-accent z-20 pointer-events-none"
+              style={{ left: `${currentTime * 100}px` }}
+            >
+              <div className="absolute -top-1 -translate-x-1/2 w-3 h-3 rotate-45 bg-accent" />
+            </div>
 
-          {/* Track 2 (Video) */}
-          <div className="flex h-16 bg-graphite-900 rounded border border-graphite-700">
-             <div className="w-24 border-r border-graphite-700 p-2 flex flex-col justify-center text-xs text-gray-400">
-               V1
-             </div>
-             <div className="flex-1 relative p-1">
-               <div className="absolute left-0 w-96 h-12 bg-green-600/30 border border-green-500 rounded flex items-center px-2 text-xs">
-                  Background.mp4
-               </div>
-             </div>
-          </div>
+            {/* V2 Track */}
+            <div className="h-16 relative bg-graphite-900/50 border-b border-graphite-800 border-dashed">
+              {clips.filter(c => c.trackId === 'V2').map(clip => {
+                const media = mediaAssets.find(m => m.id === clip.mediaId);
+                return (
+                  <div
+                    key={clip.id}
+                    className="absolute h-14 top-1 bg-blue-600/50 border border-blue-400 rounded cursor-pointer overflow-hidden px-2 text-xs flex items-center shadow-lg hover:border-white"
+                    style={{ left: `${clip.startTime * 100}px`, width: `${clip.duration * 100}px` }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="truncate text-blue-100 font-medium">{media?.name || 'Clip'}</div>
+                  </div>
+                )
+              })}
+            </div>
 
-          {/* Track 3 (Audio) */}
-          <div className="flex h-16 bg-graphite-900 rounded border border-graphite-700">
-             <div className="w-24 border-r border-graphite-700 p-2 flex flex-col justify-center text-xs text-gray-400">
-               A1
-             </div>
-             <div className="flex-1 relative p-1">
-               <div className="absolute left-10 w-48 h-12 bg-purple-600/30 border border-purple-500 rounded flex items-center px-2 text-xs">
-                  Audio Waveform
-               </div>
-             </div>
-          </div>
+            {/* V1 Track */}
+            <div className="h-16 relative bg-graphite-900/50 border-b border-graphite-800 border-dashed">
+              {clips.filter(c => c.trackId === 'V1').map(clip => {
+                const media = mediaAssets.find(m => m.id === clip.mediaId);
+                return (
+                  <div
+                    key={clip.id}
+                    className="absolute h-14 top-1 bg-green-600/50 border border-green-400 rounded cursor-pointer overflow-hidden px-2 text-xs flex items-center shadow-lg hover:border-white"
+                    style={{ left: `${clip.startTime * 100}px`, width: `${clip.duration * 100}px` }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="truncate text-green-100 font-medium">{media?.name || 'Clip'}</div>
+                  </div>
+                )
+              })}
+            </div>
 
+            {/* A1 Track */}
+            <div className="h-16 relative bg-graphite-900/50 border-b border-graphite-800 border-dashed">
+               {/* Stub Audio */}
+            </div>
+
+          </div>
         </div>
       </div>
 

@@ -100,13 +100,54 @@ export const PropertiesPanel: React.FC = () => {
         {/* Universal Audio & Text Panels */}
         <div className="space-y-4 pt-4 border-t border-graphite-700">
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center">
+              <Video className="w-3 h-3 mr-1" /> Media Import
+            </h3>
+            <div className="bg-graphite-900 p-3 rounded border border-graphite-700 space-y-2 relative overflow-hidden group">
+               <input
+                 type="file"
+                 accept="video/*,audio/*,image/*"
+                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                 onChange={(e) => {
+                   const file = e.target.files?.[0];
+                   if (file) {
+                     const url = URL.createObjectURL(file);
+                     const type = file.type.startsWith('video') ? 'video' :
+                                  file.type.startsWith('audio') ? 'audio' : 'image';
+                     const { activeProjectId, addMedia, addClip } = useEditorStore.getState();
+                     if (activeProjectId) {
+                       const mediaId = crypto.randomUUID();
+                       addMedia(activeProjectId, {
+                         id: mediaId,
+                         name: file.name,
+                         url,
+                         type
+                       });
+                       // Auto-add to timeline for prototype convenience
+                       if (type === 'video') {
+                         addClip(activeProjectId, {
+                           id: crypto.randomUUID(),
+                           mediaId,
+                           trackId: 'V2', // Top track by default
+                           startTime: 0,
+                           duration: 10, // Default 10s clip
+                           startOffset: 0,
+                           opacity: 100
+                         });
+                       }
+                     }
+                   }
+                 }}
+               />
+               <button className="w-full bg-accent hover:bg-accent-hover text-white text-xs py-2 rounded transition-colors shadow-lg">
+                  Load Local Media File
+               </button>
+            </div>
+
+            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center pt-2">
               <Music className="w-3 h-3 mr-1" /> Audio Control
             </h3>
             <div className="bg-graphite-900 p-3 rounded border border-graphite-700 space-y-2">
-               <button className="w-full bg-graphite-800 hover:bg-graphite-700 text-xs py-2 rounded text-gray-300 transition-colors border border-graphite-600">
-                  Import .WAV / .MP3
-               </button>
-               <button className="w-full bg-graphite-800 hover:bg-graphite-700 text-xs py-2 rounded text-gray-300 transition-colors border border-graphite-600">
+               <button className="w-full bg-graphite-800 hover:bg-graphite-700 text-xs py-2 rounded text-gray-300 transition-colors border border-graphite-600 cursor-not-allowed opacity-50">
                   Detach Video Audio
                </button>
             </div>
